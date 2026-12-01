@@ -100,7 +100,10 @@
   body.colresizing{cursor:col-resize;user-select:none}
   .itemtable td.kindtd{white-space:nowrap;padding-left:4px;padding-right:4px}
   .itemtable select.kindsel{font-size:.78rem;padding:2px 2px;border:1px solid var(--line);border-radius:6px;background:var(--bg,#fff);color:var(--fg)}
-  tr.dupwarn td{background:#fff3f3}
+  tr.dupwarn td{background:#fffafa}
+  .dupmk{display:inline-block;color:#b4600a;font-size:.86rem;cursor:pointer;padding:0 2px;line-height:1;vertical-align:middle}
+  .dupmk:hover{color:#8a4a08}
+  .dupmk.okd{color:var(--muted);opacity:.55}
   .tag.dup{background:#fde2e1;color:#a3302b}
   tr.memorow td{background:#fffdf0}
   tr.memorow select.kindsel{border-color:#d9c46a}
@@ -118,6 +121,13 @@
   body.colresizing{cursor:col-resize;user-select:none}
   .mschip:hover{border-color:var(--accent);color:var(--accent)}
   #msInlineBox{position:fixed;z-index:9998;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.26);display:none;overflow:hidden}
+  #msInlineHead{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 11px;cursor:move;
+    background:var(--chip,#eef2ff);border-bottom:1px solid var(--line);font-size:.78rem;font-weight:700;
+    color:var(--accent);user-select:none;touch-action:none}
+  #msInlineHead button{border:0;background:none;color:var(--muted);font-size:.95rem;line-height:1;
+    padding:2px 6px;border-radius:5px;cursor:pointer}
+  #msInlineHead button:hover{background:var(--surface);color:var(--accent)}
+  #msInlineBox.moved{box-shadow:0 16px 40px rgba(0,0,0,.34)}
   #msInlineQ{width:100%;border:0;border-bottom:1px solid var(--line);padding:9px 11px;font-size:.86rem;outline:none;background:var(--surface);color:var(--fg);box-sizing:border-box}
   #msInlineList{max-height:240px;overflow:auto}
   .msi-row{padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:.82rem;white-space:nowrap}
@@ -411,8 +421,14 @@
     <div class="row" style="margin-top:14px">
       <div class="f"><label>既定マージン</label><div style="display:flex;align-items:center;gap:6px"><input class="marginbig" id="pMargin" type="number" value="20" step="1"><span style="font-weight:700;color:var(--accent)">%</span></div></div>
       <div class="f"><label>既定の丸め</label><select id="pRoundUnit"><option value="1">1円</option><option value="10" selected>10円</option><option value="100">100円</option></select></div>
-      <div class="f"><label>丸め方法</label><select id="pRoundMode"><option value="round" selected>四捨五入</option><option value="ceil">切上げ</option><option value="floor">切捨て</option></select></div>
+      <div class="f"><label>丸め方法</label><select id="pRoundMode"><option value="round">四捨五入</option><option value="ceil" selected>切上げ</option><option value="floor">切捨て</option></select></div>
+      <div class="f" style="min-width:280px"><label>マージンの考え方</label>
+        <select id="pMarginMode" style="min-width:270px">
+          <option value="gross">粗利率で決める（売上に対して◯%）</option>
+          <option value="markup">原価に乗せる（原価×(1+◯%)）</option>
+        </select></div>
     </div>
+    <p class="hint" id="marginModeHint" style="margin-top:6px"></p>
     <button type="button" id="ruleToggle" style="margin-top:14px;background:none;border:none;color:var(--accent);font-weight:700;cursor:pointer;padding:4px 0;font-size:.9rem">▸ 単価帯ルール（任意・特定の価格帯だけ別マージンにしたいとき）<span class="hint" id="ruleCount" style="font-weight:400"></span></button>
     <div id="ruleSection" hidden>
       <p class="hint" style="margin-top:6px">上から順に判定し、該当しなければ既定を適用します。左のチェックを入れたルールだけが有効です。</p>
@@ -452,6 +468,8 @@
     <div class="row" style="margin-bottom:8px">
       <button type="button" class="ghost sm" id="addFromMasterBtn">＋ 商品マスタから追加</button>
       <button type="button" class="ghost sm" id="addRow2">＋ 空の明細行</button>
+      <span class="hint">売単価は直接入力でその行だけ固定できます（空にすると自動に戻ります）</span>
+      <span class="hint" id="matchBusy" hidden style="color:var(--accent);font-weight:700">● 照合中…</span>
       <span class="hint">左の <b>＋</b> でその下に行を追加（入力中は <b>Enter</b> でも追加）／区分で 通常・摘要・メモ を切り替え／見出しの境目をドラッグで列幅変更 <a href="#" id="colwReset" style="color:var(--accent)">元に戻す</a></span>
       <span class="hint" id="masterLoadStat"></span>
     </div>
@@ -477,7 +495,8 @@
     <div id="supDrop" style="margin-top:10px;border:2px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--muted);font-size:.85rem;cursor:pointer">
       ＋ ここにPDFをドラッグすると仕入先を追加できます<span class="hint" style="margin:0">（クリックでファイル選択）</span>
     </div>
-    <p class="hint"><span class="tag learned">学習済</span> 前回の確定を適用　<span class="tag ok">一致</span> 自動採用　<span class="tag chk">要確認</span> 僅差・弱い一致　<span class="tag new">新規</span> 台帳に無し</p>
+    <p class="hint"><span class="tag learned">学習済</span> 前回の確定を適用　<span class="tag ok">一致</span> 自動採用　<span class="tag chk">要確認</span> 僅差・弱い一致　<span class="tag new">新規</span> 台帳に無し<br>
+      <span class="dupmk">⚠</span> コードの横に出たら、同じコードの行が他にもあります。<b>寸法違いの取り違え</b>がないか見てください。問題なければクリックで <span class="dupmk okd">✓</span> になります</p>
     <div id="trashWrap" hidden style="margin-top:12px;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
         <b style="font-size:.88rem">削除した行（戻せます）</b>
@@ -701,7 +720,7 @@
     <div class="stepnav"><button type="button" class="ghost" data-go="1">◀ 戻る</button><span></span></div>
   </section>
 </div>
-<div id="msInlineBox"><input id="msInlineQ" placeholder="品名・コードで検索" autocomplete="off"><div id="msInlineList"></div></div>
+<div id="msInlineBox"><div id="msInlineHead"><span id="msInlineTitle">商品コードを選ぶ</span><span style="margin-left:auto;display:flex;gap:4px"><button type="button" id="msInlineReset" title="元の位置に戻す">⤺</button><button type="button" id="msInlineClose" title="閉じる">×</button></span></div><input id="msInlineQ" placeholder="品名・コードで検索" autocomplete="off"><div id="msInlineList"></div></div>
 <div id="loadingOverlay" hidden><div class="loadbox"><div class="loadspin"></div><div class="loadmsg" id="loadingMsg">読み込み中…</div></div></div>
 <div class="toast" id="toast"></div>
 
@@ -760,6 +779,31 @@ function applyResult(l,r){ l.cand=r.cand||[]; l.verdict=r.verdict||'new'; l.code
     if(!l.cand.some(c=>c.code===lc)){ l.cand.unshift({code:lc,name:'(学習済み)',unit:l.unit,s:99}); } }
 }
 function setMasterStat(t){ const e=$('masterStat'); if(e)e.textContent=t; }
+// 描き直しても入力中の欄にカーソルを戻す（名寄せの返事が遅れて届いたとき用）
+function renderKeepFocus(){
+  const a=document.activeElement;
+  const key=(a&&a.dataset&&a.dataset.i!=null)?{i:a.dataset.i,k:a.dataset.k||'',
+    s:(a.selectionStart!=null?a.selectionStart:null), e:(a.selectionEnd!=null?a.selectionEnd:null)}:null;
+  render();
+  if(!key)return;
+  const sel=key.k?`[data-i="${key.i}"][data-k="${key.k}"]`:`[data-i="${key.i}"]`;
+  const el=$('rows').querySelector(sel); if(!el)return;
+  el.focus();
+  try{ if(key.s!=null&&el.setSelectionRange)el.setSelectionRange(key.s,key.e); }catch(_){}
+}
+// 1行だけ名寄せし直す。画面は覆わず、その行に小さく「照合中」と出すだけ
+let QUIET_N=0;
+function setQuietBusy(on){ QUIET_N=Math.max(0,QUIET_N+(on?1:-1));
+  const e=$('matchBusy'); if(e)e.hidden=(QUIET_N<=0); }
+async function resolveLine(l){
+  if(!l||l.kind!=='item')return;
+  setQuietBusy(true);
+  try{
+    if(GAS_URL){ try{ const j=await gasMatch([{name:l.name,unit:l.unit}]);
+        applyResult(l,j.results[0]); renderKeepFocus(); saveDraft(); return; }catch(e){} }
+    applyResult(l,matchTop(l.name,l.unit)); renderKeepFocus(); saveDraft();
+  } finally { setQuietBusy(false); }
+}
 async function resolveAll(){
   const items=LINES.filter(l=>l.kind==='item'); if(!items.length)return;
   showLoading('名寄せ中…');
@@ -790,15 +834,15 @@ const $=id=>document.getElementById(id);
 
 // ===== 条件プリセット =====
 // profile: {name, defMargin, defUnit, defMode, rules:[{min,max,margin,unit,mode}]}
-let PROFILES=[{name:'標準',defMargin:20,defUnit:10,defMode:'round',rules:[]}];
+let PROFILES=[{name:'標準',defMargin:20,defUnit:10,defMode:'ceil',marginMode:'gross',rules:[]}];
 let curIdx=0;
 const curProfile=()=>PROFILES[curIdx]||PROFILES[0];
 function loadProfilesLocal(){ try{ const s=localStorage.getItem('mitsumori_profiles'); if(s){const o=JSON.parse(s); if(o&&o.length)PROFILES=o;} }catch(_){} }
 function saveProfilesLocal(){ try{ localStorage.setItem('mitsumori_profiles',JSON.stringify(PROFILES)); }catch(_){} }
 // 担当者ごとの②条件（マージン・丸め・ルール）をこの端末に記憶（GASは触らない）
-function saveProfOverrides(){ try{ const m={}; PROFILES.forEach(p=>{ m[p.name]={defMargin:p.defMargin,defUnit:p.defUnit,defMode:p.defMode,rules:p.rules||[]}; }); localStorage.setItem('mitsumori_prof_ovr',JSON.stringify(m)); }catch(_){} }
+function saveProfOverrides(){ try{ const m={}; PROFILES.forEach(p=>{ m[p.name]={defMargin:p.defMargin,defUnit:p.defUnit,defMode:p.defMode,marginMode:p.marginMode||'gross',rules:p.rules||[]}; }); localStorage.setItem('mitsumori_prof_ovr',JSON.stringify(m)); }catch(_){} }
 function applyProfOverrides(){ try{ const m=JSON.parse(localStorage.getItem('mitsumori_prof_ovr')||'null'); if(!m)return;
-  PROFILES.forEach(p=>{ const o=m[p.name]; if(o){ p.defMargin=o.defMargin; p.defUnit=o.defUnit; p.defMode=o.defMode; p.rules=o.rules||[]; } }); }catch(_){} }
+  PROFILES.forEach(p=>{ const o=m[p.name]; if(o){ p.defMargin=o.defMargin; p.defUnit=o.defUnit; p.defMode=o.defMode; p.marginMode=o.marginMode||'gross'; p.rules=o.rules||[]; } }); }catch(_){} }
 
 async function loadProfilesGAS(){
   if(!GAS_URL)return;
@@ -838,7 +882,15 @@ function renderProfiles(){
   const sel=$('profSel'); sel.innerHTML=PROFILES.map((p,i)=>`<option value="${i}" ${i===curIdx?'selected':''}>${esc(p.name)}</option>`).join('');
   const p=curProfile();
   $('pMargin').value=p.defMargin; $('pRoundUnit').value=p.defUnit; $('pRoundMode').value=p.defMode;
+  if($('pMarginMode'))$('pMarginMode').value=p.marginMode||'gross';
+  setMarginHint();
   renderRules();
+}
+function setMarginHint(){ const e=$('marginModeHint'); if(!e)return;
+  const m=Number(curProfile().defMargin)||0;
+  e.innerHTML = marginMode()==='markup'
+    ? `原価に ${m}% 乗せます。原価 10,000円 → 売価 ${Math.round(10000*(1+m/100)).toLocaleString()}円（粗利率 ${(m/(100+m)*100).toFixed(1)}%）`
+    : `売上に対して ${m}% の粗利を取ります。原価 10,000円 → 売価 ${m<100?Math.round(10000/(1-m/100)).toLocaleString():'—'}円（原価への上乗せ ${m<100?(m/(100-m)*100).toFixed(1):'—'}%）`;
 }
 function renderRules(){
   const p=curProfile(); const tb=$('ruleRows');
@@ -860,6 +912,7 @@ function bindProfileUI(){
   $('pMargin').addEventListener('input',e=>{ curProfile().defMargin=parseFloat(e.target.value)||0; applyProfileToLines(); render(); saveProfOverrides(); });
   $('pRoundUnit').addEventListener('change',e=>{ curProfile().defUnit=+e.target.value; applyProfileToLines(); recompute(); saveProfOverrides(); });
   $('pRoundMode').addEventListener('change',e=>{ curProfile().defMode=e.target.value; applyProfileToLines(); recompute(); saveProfOverrides(); });
+  if($('pMarginMode'))$('pMarginMode').addEventListener('change',e=>{ curProfile().marginMode=e.target.value; setMarginHint(); render(); saveProfOverrides(); });
   $('ruleAdd').addEventListener('click',()=>{ curProfile().rules.push({min:'',max:'',margin:curProfile().defMargin,unit:curProfile().defUnit,mode:curProfile().defMode,enabled:true}); renderRules(); saveProfOverrides(); });
   $('ruleRows').addEventListener('input',e=>{ if(e.target.classList.contains('rl')){ const r=curProfile().rules[+e.target.dataset.ri]; r[e.target.dataset.rk]=e.target.value; saveProfOverrides(); } });
   $('ruleRows').addEventListener('change',e=>{
@@ -869,7 +922,7 @@ function bindProfileUI(){
   $('applyRules').addEventListener('click',()=>{ applyProfileToLines(); render(); const on=(curProfile().rules||[]).filter(r=>r.enabled!==false).length; toast(`チェックしたルール${on}件を全明細に適用しました`); });
   $('ruleToggle').addEventListener('click',()=>{ const sec=$('ruleSection'), open=sec.hidden; sec.hidden=!open;
     $('ruleToggle').firstChild.nodeValue=(open?'▾':'▸')+' 単価帯ルール（任意・特定の価格帯だけ別マージンにしたいとき）'; });
-  $('profNew').addEventListener('click',async()=>{ const n=prompt('担当者名'); if(!n)return; PROFILES.push({name:n,defMargin:20,defUnit:10,defMode:'round',rules:[]}); curIdx=PROFILES.length-1; renderProfiles(); renderIdBar(); await saveProfilesGAS(); toast(`担当者「${n}」を追加・保存しました`); });
+  $('profNew').addEventListener('click',async()=>{ const n=prompt('担当者名'); if(!n)return; PROFILES.push({name:n,defMargin:20,defUnit:10,defMode:'ceil',marginMode:'gross',rules:[]}); curIdx=PROFILES.length-1; renderProfiles(); renderIdBar(); await saveProfilesGAS(); toast(`担当者「${n}」を追加・保存しました`); });
   $('profRename').addEventListener('click',async()=>{ const n=prompt('名前を変更',curProfile().name); if(!n)return; curProfile().name=n; renderProfiles(); renderIdBar(); await saveProfilesGAS(); });
   $('profDel').addEventListener('click',async()=>{ if(PROFILES.length<=1){toast('最後の1件は削除できません');return;} if(!confirm('この担当者を削除しますか？'))return; PROFILES.splice(curIdx,1); curIdx=0; renderProfiles(); renderIdBar(); applyProfileToLines(); render(); await saveProfilesGAS(); });
   $('profSave').addEventListener('click',saveProfilesGAS);
@@ -918,13 +971,19 @@ function bindIdBar(){
 }
 
 // 行は自前の丸め設定(roundUnit/roundMode)を持つ。無ければ既定へフォールバック
+function marginMode(){ const p=curProfile(); return (p&&p.marginMode)||'gross'; }
 function roundSell(cost,margin,unit,mode){
   unit=unit||+($('pRoundUnit').value||10); mode=mode||$('pRoundMode').value||'round';
-  const x=cost*(1+margin/100)/unit;
+  const m=Number(margin)||0;
+  // 粗利率：売価＝原価÷(1−率)。原価に乗せる：売価＝原価×(1＋率)
+  const base = marginMode()==='markup' ? cost*(1+m/100) : (m<100 ? cost/(1-m/100) : cost*(1+m/100));
+  const x=base/unit;
   const r=mode==='ceil'?Math.ceil(x):mode==='floor'?Math.floor(x):Math.round(x);
   return r*unit;
 }
-const lineSell=l=>roundSell(l.cost,l.margin,l.roundUnit,l.roundMode);
+// 行ごとに売単価を手で決めたい場合は sellOv（上書き）を使う
+const lineSell=l=>{ const v=Number(l.sellOv);
+  return (l.sellOv!=null&&l.sellOv!==''&&isFinite(v)) ? v : roundSell(l.cost,l.margin,l.roundUnit,l.roundMode); };
 function recalcMatch(l){ if(l.kind!=='item'){return;} const r=matchTop(l.name,l.unit); l.cand=r.cand; l.verdict=r.verdict;
   l.code = r.verdict==='new' ? '' : (r.cand[0]?r.cand[0].code:''); }
 
@@ -1141,6 +1200,15 @@ function bindColGrips(){
     th.appendChild(g); });
 }
 // 行の左端：＋（下に空行を足す）と 区分のプルダウン（通常／摘要／メモ）
+// 確認を促す印。クリックで「問題なし」に切り替わる
+function dupBadge(i,l,CONF){
+  const w = CONF.warnName[i] ? 'name' : (CONF.warnCode[i] ? 'code' : '');
+  if(!w)return '';
+  if(dupOkd(l)) return `<span class="dupmk okd" data-dupok="${i}" title="確認済み。クリックで印を戻します">✓</span>`;
+  const t = w==='name' ? '同じ品名なのに違うコードになっています。どちらかが取り違えの可能性があります'
+                       : '違う品名なのに同じコードです。寸法違いの取り違えがないか確認してください';
+  return `<span class="dupmk" data-dupok="${i}" title="${t}&#10;クリックすると「確認済」にできます">⚠</span>`;
+}
 function kindCell(i,l){
   const k=l.kind==='sec'?'sec':(l.kind==='memo'?'memo':'item');
   return `<td class="kindtd"><button class="addrow" data-add="${i}" title="この下に行を追加">＋</button>`+
@@ -1151,6 +1219,9 @@ function kindCell(i,l){
     `</select></td>`;
 }
 // 同じ品名（単位込み）でコードが違う行、違う品名で同じコードの行を洗い出す
+// 「これで問題ない」と押した状態を覚える（品名かコードを変えたら印は戻る）
+const dupSig=l=>(l.code||'')+'｜'+NFKC(String(l.name||'').trim())+'｜'+NFKC(String(l.unit||'').trim());
+const dupOkd=l=>l.dupOk&&l.dupOk===dupSig(l);
 function codeConflicts(){
   const byName={}, byCode={}, warnName={}, warnCode={};
   LINES.forEach(l=>{ if(l.kind!=='item')return;
@@ -1213,12 +1284,11 @@ function render(animate){
       `<td><input class="celled" style="width:42px" data-i="${i}" data-k="unit" value="${esc(l.unit)}"></td>`+
       `<td><input class="celled" style="width:64px" data-i="${i}" data-k="cost" value="${l.cost}"></td>`+
       `<td><input class="celled" style="width:40px" data-i="${i}" data-k="margin" value="${l.margin}"></td>`+
-      `<td class="sell" data-sell="${i}">${yen(sell)}</td><td class="sell" data-amt="${i}">${yen(amt)}</td>`+
-      `<td class="l">${tag}${CONF.warnName[i]?'<span class="tag dup" title="同じ品名の行が別の商品コードになっています">同名別コード</span>':''}${CONF.warnCode[i]?'<span class="tag dup" title="違う品名の行が同じ商品コードになっています">別名同コード</span>':''} <button class="mschip" data-mschip="${i}" title="${l.code?esc(l.code+'｜'+(codeName(l.code)||'')):''}&#10;クリックで検索・選択">${l.code?esc(l.code+'｜'+(codeName(l.code)||l.name||'')):'<span class=\'hint\'>コードを選択 ▾</span>'}</button></td>`+
+      `<td class="sell"><input class="celled sellin${l.sellOv!=null&&l.sellOv!==''?' manual':''}" style="width:78px;text-align:right" data-i="${i}" data-k="sellOv" value="${sell}" title="${l.sellOv!=null&&l.sellOv!==''?'手で決めた単価です。空にすると自動に戻ります':'自動計算。数字を入れるとこの行だけ固定できます'}"></td>`+
+      `<td class="sell" data-amt="${i}">${yen(amt)}</td>`+
+      `<td class="l">${tag}${dupBadge(i,l,CONF)} <button class="mschip" data-mschip="${i}" title="${l.code?esc(l.code+'｜'+(codeName(l.code)||'')):''}&#10;クリックで検索・選択">${l.code?esc(l.code+'｜'+(codeName(l.code)||l.name||'')):'<span class=\'hint\'>コードを選択 ▾</span>'}</button></td>`+
       `<td><button class="delrow" data-del="${i}">×</button></td>`;
     if(String(l.unit||'').trim()==='回'){ tr.classList.add('warnrow'); tr.title='単位が「回」の行です（運搬費・経費など要確認）'; }
-    if(CONF.warnName[i]){ tr.classList.add('dupwarn'); tr.title='同じ品名の行が別の商品コードになっています'; }
-    else if(CONF.warnCode[i]){ tr.classList.add('dupwarn'); tr.title='違う品名の行が同じ商品コードになっています'; }
     if(!foldedRow) tb.appendChild(tr);
   });
   renderSupBar(itemSups, multiSup);
@@ -1227,7 +1297,8 @@ function render(animate){
 }
 function setTotals(tc,ts,nm,ni,newList){
   bumpSet('tCost',yen(tc)); bumpSet('tSell',yen(ts));
-  const p=ts-tc; bumpSet('tProfit',yen(p)); $('tRate').textContent=ts>0?`（${(p/ts*100).toFixed(1)}%）`:'';
+  const p=ts-tc; bumpSet('tProfit',yen(p));
+  $('tRate').textContent = ts>0 ? `（対売上 ${(p/ts*100).toFixed(1)}%／対原価 ${tc>0?(p/tc*100).toFixed(1):'—'}%）` : '';
   $('tMatch').textContent=`${nm} / ${ni} 品`;
   $('newWarn').textContent=newList.length?`新規登録が必要: ${newList.length}品（登録用CSVは別途生成できます）`:'';
 }
@@ -1324,6 +1395,9 @@ $('rows').addEventListener('input',e=>{
   if(el.classList.contains('celled')){
     const i=+el.dataset.i,k=el.dataset.k,l=LINES[i];
     if(k==='qty'||k==='cost'||k==='margin'){l[k]=parseFloat(el.value)||0; recompute();}
+    else if(k==='sellOv'){ const v=String(el.value).replace(/[^\d.\-]/g,'');
+      if(v===''){ delete l.sellOv; } else { l.sellOv=parseFloat(v)||0; }
+      el.classList.toggle('manual',l.sellOv!=null); recompute(); }
     else{l[k]=el.value;}
   }
 });
@@ -1332,7 +1406,7 @@ $('rows').addEventListener('change',e=>{
   if(el.classList.contains('matchsel')){ const i=+el.dataset.code; LINES[i].code=el.value; recompute(); }
   else if(el.classList.contains('celled') && (el.dataset.k==='name'||el.dataset.k==='unit')){
     const l=LINES[+el.dataset.i];
-    if(l&&l.kind==='item')resolveAll(); else saveDraft();   // 摘要・メモ行は名寄せ不要
+    if(l&&l.kind==='item')resolveLine(l); else saveDraft();   // 直した行だけ名寄せ（全体は覆わない）
   }
   else if(el.classList.contains('supname')){   // 区切りの会社名を編集→そのまとまりの仕入先名を一括更新
     const key=el.dataset.sup||'', newS=(el.value||'').trim();
@@ -1418,6 +1492,8 @@ $('rows').addEventListener('click',e=>{
     if(confirm('「'+lab+'」の明細 '+n+'件 をまとめて削除しますか？\n（この削除は元に戻せません）')){
       LINES=LINES.filter(l=>grpKey(l)!==key); delete SUPFOLD[key]; render(); saveDraft(); }
     return; }
+  const dk=e.target.closest('[data-dupok]');
+  if(dk){ const l=LINES[+dk.dataset.dupok]; if(l){ if(dupOkd(l))delete l.dupOk; else l.dupOk=dupSig(l); render(); saveDraft(); } return; }
   const ad=e.target.closest('[data-add]');
   if(ad){ insertAfter(+ad.dataset.add,'item'); return; }
   const del=e.target.closest('[data-del]');
@@ -1452,7 +1528,7 @@ function newItemLine(near){ const p=curProfile();
     supplier:(near&&near.supplier)||curSupplier||'',batch:(near?near.batch:null),src:(near&&near.src)||'',memo:''}; }
 function insertAfter(i,kind){
   const near=LINES[i]; const at=Math.max(0,Math.min(i+1,LINES.length));
-  if(near&&near.kind==='item'&&near.name)recalcMatch(near);   // 入力したばかりの品名を先に名寄せ
+  if(near&&near.kind==='item'&&near.name){ recalcMatch(near); resolveLine(near); }   // 入力したばかりの品名を名寄せ
   LINES.splice(at,0,kind==='sec'?newSecLine(near):newItemLine(near));
   render(); saveDraft();
   const sel = kind==='sec' ? 'tr.sec input.celled[data-i="'+at+'"]' : 'input.celled.name[data-i="'+at+'"]';
@@ -1493,10 +1569,38 @@ function searchMaster(q,k=30){ q=(q||'').trim(); if(!q)return [];
 // ===== 行内の商品検索（コードのチップをクリック→検索ボックスで選ぶ） =====
 function codeName(code){ if(!code)return''; const m=(ALLMASTER||[]).find(x=>x.code===code); return m?m.name:''; }
 let msInlineIdx=-1;
+let MSPOS=null;   // 自分で動かした位置（動かしたらそこを覚える）
+try{ MSPOS=JSON.parse(localStorage.getItem('mitsumori_mspos')||'null'); }catch(_){}
+function clampMs(l,t,w){ const h=$('msInlineBox').offsetHeight||300;
+  return [Math.max(6,Math.min(l,window.innerWidth-w-6)), Math.max(6,Math.min(t,window.innerHeight-Math.min(h,160)-6))]; }
 function openMsInline(idx, anchor){ const box=$('msInlineBox'); if(!box)return; msInlineIdx=idx;
   const r=anchor.getBoundingClientRect(); const w=340;
-  box.style.width=w+'px'; box.style.left=Math.max(6,Math.min(r.left,window.innerWidth-w-6))+'px'; box.style.top=(r.bottom+3)+'px';
+  box.style.width=w+'px';
+  if(MSPOS){ const [l,t]=clampMs(MSPOS.l,MSPOS.t,w); box.style.left=l+'px'; box.style.top=t+'px'; box.classList.add('moved'); }
+  else { box.style.left=Math.max(6,Math.min(r.left,window.innerWidth-w-6))+'px'; box.style.top=(r.bottom+3)+'px'; box.classList.remove('moved'); }
   const qi=$('msInlineQ'); qi.value=''; renderMsInlineList(); box.style.display='block'; setTimeout(()=>{ try{qi.focus({preventScroll:true});}catch(_){qi.focus();} },0); }
+// つまみをドラッグして小窓を動かす
+(function(){
+  const head=$('msInlineHead'), box=$('msInlineBox'); if(!head||!box)return;
+  head.addEventListener('pointerdown',ev=>{
+    if(ev.target.closest('button'))return;
+    ev.preventDefault(); head.setPointerCapture(ev.pointerId);
+    const r=box.getBoundingClientRect(), dx=ev.clientX-r.left, dy=ev.clientY-r.top;
+    const mv=e2=>{ const [l,t]=clampMs(e2.clientX-dx, e2.clientY-dy, box.offsetWidth);
+      box.style.left=l+'px'; box.style.top=t+'px'; };
+    const up=()=>{ head.removeEventListener('pointermove',mv); head.removeEventListener('pointerup',up);
+      MSPOS={l:parseFloat(box.style.left),t:parseFloat(box.style.top)}; box.classList.add('moved');
+      try{ localStorage.setItem('mitsumori_mspos',JSON.stringify(MSPOS)); }catch(_){} };
+    head.addEventListener('pointermove',mv); head.addEventListener('pointerup',up);
+  });
+  const rs=$('msInlineReset'); if(rs)rs.addEventListener('click',()=>{
+    MSPOS=null; try{ localStorage.removeItem('mitsumori_mspos'); }catch(_){}
+    box.classList.remove('moved');
+    const chip=document.querySelector(`[data-mschip="${msInlineIdx}"]`);
+    if(chip){ const r=chip.getBoundingClientRect();
+      box.style.left=Math.max(6,Math.min(r.left,window.innerWidth-box.offsetWidth-6))+'px'; box.style.top=(r.bottom+3)+'px'; } });
+  const cl=$('msInlineClose'); if(cl)cl.addEventListener('click',()=>{ box.style.display='none'; });
+})();
 function renderMsInlineList(){ const l=LINES[msInlineIdx], listEl=$('msInlineList'); if(!l||!listEl)return;
   const q=($('msInlineQ').value||'').trim();
   const MAXROWS=200;
@@ -1877,7 +1981,7 @@ const hasRange=r=>Array.isArray(r)&&r.length===2&&r[1]>r[0];
 function parsePage(words, cols){
   const C=toRanges(cols);
   const out=[]; const rows=clusterRows(words);
-  const useSpec=hasRange(C.spec);   // 規格列を指定した書式だけ、折り返し行も拾う
+  const useSpec=hasRange(C.spec);   // 規格の列を指定した書式かどうか
   const band=(toks,a,b)=>toks.filter(w=>w.x0>=a&&w.x0<b).sort((x,y)=>x.x0-y.x0).map(w=>w.text);
   // 間隔が狭い語はつなぐ（「ｸﾞ ﾚｰﾁﾝｸ ﾞ」→「ｸﾞﾚｰﾁﾝｸﾞ」）
   const bandJoin=(toks,a,b)=>{ const ws=toks.filter(w=>w.x0>=a&&w.x0<b).sort((x,y)=>x.x0-y.x0);
@@ -1900,30 +2004,29 @@ function parsePage(words, cols){
     else if((name||spec)&&!noise) info.push(['name',name,spec,0,0,'',top]);
     else info.push(['skip','','',0,0,'',top]);
   }
-  // 折り返しの行を、いちばん近い明細行に割り当てる（規格が上下に折り返す書式に対応）
+  // 折り返しの行を、いちばん近い明細行に割り当てる（品名・規格が2行以上になる書式に対応）
   const owner={};
-  if(useSpec){
-    const numIdx=info.map((t,i)=>t[0]==='num'?i:-1).filter(i=>i>=0);
-    info.forEach((t,i)=>{ if(t[0]!=='name'||!numIdx.length)return;
-      let best=numIdx[0], bd=Infinity;
+  const numIdx=info.map((t,i)=>t[0]==='num'?i:-1).filter(i=>i>=0);
+  if(numIdx.length){
+    // 明細行どうしの間隔（中央値）を基準に、離れすぎた行は注記とみなして捨てる
+    const gaps=[]; for(let i=1;i<numIdx.length;i++) gaps.push(Math.abs((info[numIdx[i]][6]||0)-(info[numIdx[i-1]][6]||0)));
+    gaps.sort((a,b)=>a-b);
+    const pitch=gaps.length?gaps[Math.floor(gaps.length/2)]:24;
+    const lim=Math.min(60,Math.max(14,pitch*0.9));
+    info.forEach((t,i)=>{ if(t[0]!=='name')return;
+      let best=-1, bd=Infinity;
       numIdx.forEach(ni=>{ const d=Math.abs((info[ni][6]||0)-(t[6]||0)); if(d<bd){bd=d;best=ni;} });
-      // 近い明細が無い（離れすぎ）行は注記とみなして捨てる
-      if(bd<=14)(owner[best]=owner[best]||[]).push(i); });
+      if(best>=0&&bd<=lim)(owner[best]=owner[best]||[]).push(i); });
   }
   info.forEach((t,idx)=>{
     if(t[0]==='sec') out.push(['sec',t[1],'',0,0]);
     else if(t[0]==='num'){
-      let names=[], specs=[];
-      if(useSpec){
-        const mine=(owner[idx]||[]).slice().sort((a,b)=>a-b);
-        const before=mine.filter(i=>i<idx), after=mine.filter(i=>i>idx);
-        before.forEach(i=>{ if(info[i][1])names.push(info[i][1]); if(info[i][2])specs.push(info[i][2]); });
-        if(t[1])names.push(t[1]); if(t[5])specs.push(t[5]);
-        after.forEach(i=>{ if(info[i][1])names.push(info[i][1]); if(info[i][2])specs.push(info[i][2]); });
-      }else{
-        names=t[1]?[t[1]]:[]; let j=idx-1;            // 従来どおり：上に続く行だけ拾う
-        while(j>=0&&info[j][0]==='name'&&names.length<3){ names.unshift(info[j][1]); j--; }
-      }
+      // 上に続く行 → その行自身 → 下に続く行 の順につなぐ（見積書の見た目どおり上から読む）
+      const mine=(owner[idx]||[]).slice().sort((a,b)=>a-b);
+      const names=[], specs=[];
+      mine.filter(i=>i<idx).forEach(i=>{ if(info[i][1])names.push(info[i][1]); if(info[i][2])specs.push(info[i][2]); });
+      if(t[1])names.push(t[1]); if(t[5])specs.push(t[5]);
+      mine.filter(i=>i>idx).forEach(i=>{ if(info[i][1])names.push(info[i][1]); if(info[i][2])specs.push(info[i][2]); });
       const full=names.concat(specs).join(' ').replace(/\s+/g,' ').trim();
       if(full&&t[4]>0) out.push(['item',full,t[2],t[3],t[4]]);
     }
