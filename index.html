@@ -159,6 +159,9 @@
   .rangein:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 2px #2f6fb022}
   .rangein::placeholder{color:#9aa3ad}
   .delrow{border-color:var(--line);background:transparent;color:var(--muted);padding:2px 7px;font-size:.8rem}
+  tr.addtoprow td{padding-top:3px;padding-bottom:3px;background:transparent;border-bottom:1px dashed var(--line)}
+  tr.addtoprow .linkish{background:transparent;border:0;color:var(--muted);font-size:.78rem;padding:0;cursor:pointer}
+  tr.addtoprow:hover .linkish,tr.addtoprow:hover .addrow{color:var(--accent);border-color:var(--accent)}
   .addrow{border-color:var(--line);background:transparent;color:var(--muted);padding:2px 7px;font-size:.8rem;margin-right:3px}
   .addrow:hover{border-color:var(--accent);color:var(--accent)}
   tr.warnrow td{background:var(--warn-soft)}
@@ -467,7 +470,7 @@
     </div>
     <div class="row" style="margin-bottom:8px">
       <button type="button" class="ghost sm" id="addFromMasterBtn">＋ 商品マスタから追加</button>
-      <button type="button" class="ghost sm" id="addRow2">＋ 空の明細行</button>
+      <button type="button" class="ghost sm" id="addRow2" hidden>＋ 空の明細行</button>
       <span class="hint">売単価は直接入力でその行だけ固定できます（空にすると自動に戻ります）</span>
       <span class="hint" id="matchBusy" hidden style="color:var(--accent);font-weight:700">● 照合中…</span>
       <span class="hint">左の <b>＋</b> でその下に行を追加（入力中は <b>Enter</b> でも追加）／区分で 通常・摘要・メモ を切り替え／見出しの境目をドラッグで列幅変更 <a href="#" id="colwReset" style="color:var(--accent)">元に戻す</a></span>
@@ -909,7 +912,7 @@ function renderRules(){
 }
 function bindProfileUI(){
   $('profSel').addEventListener('change',e=>{ curIdx=+e.target.value; renderProfiles(); applyProfileToLines(); render(); syncTantoFromProfile(); });
-  $('pMargin').addEventListener('input',e=>{ curProfile().defMargin=parseFloat(e.target.value)||0; applyProfileToLines(); render(); saveProfOverrides(); });
+  $('pMargin').addEventListener('input',e=>{ curProfile().defMargin=parseFloat(e.target.value)||0; setMarginHint(); applyProfileToLines(); render(); saveProfOverrides(); });
   $('pRoundUnit').addEventListener('change',e=>{ curProfile().defUnit=+e.target.value; applyProfileToLines(); recompute(); saveProfOverrides(); });
   $('pRoundMode').addEventListener('change',e=>{ curProfile().defMode=e.target.value; applyProfileToLines(); recompute(); saveProfOverrides(); });
   if($('pMarginMode'))$('pMarginMode').addEventListener('change',e=>{ curProfile().marginMode=e.target.value; setMarginHint(); render(); saveProfOverrides(); });
@@ -1237,6 +1240,10 @@ function codeConflicts(){
 }
 function render(animate){
   const tb=$('rows'); tb.innerHTML='';
+  // 見出しのすぐ下に「一番上に行を追加」。＋の位置は各行のものと揃える
+  tb.insertAdjacentHTML('beforeend',
+    '<tr class="addtoprow"><td class="kindtd"><button type="button" class="addrow" data-addtop="1" title="一番上に行を追加">＋</button></td>'+
+    '<td colspan="9" class="l"><button type="button" class="linkish" data-addtop="1">一番上に行を追加</button></td></tr>');
   let tc=0,ts=0,ni=0,nm=0,newList=[];
   const CONF=codeConflicts();
   const groups=grpList(), gLab=grpLabels();
@@ -1494,6 +1501,7 @@ $('rows').addEventListener('click',e=>{
     return; }
   const dk=e.target.closest('[data-dupok]');
   if(dk){ const l=LINES[+dk.dataset.dupok]; if(l){ if(dupOkd(l))delete l.dupOk; else l.dupOk=dupSig(l); render(); saveDraft(); } return; }
+  if(e.target.closest('[data-addtop]')){ insertTop(); return; }
   const ad=e.target.closest('[data-add]');
   if(ad){ insertAfter(+ad.dataset.add,'item'); return; }
   const del=e.target.closest('[data-del]');
@@ -1502,6 +1510,13 @@ $('rows').addEventListener('click',e=>{
   const chip=e.target.closest('[data-mschip]'); if(chip){ openMsInline(+chip.dataset.mschip, chip); return; }
   const ms=e.target.closest('[data-ms]'); if(ms){ openMasterSearch(+ms.dataset.ms); }
 });
+function insertTop(){   // 一番上に行を追加（＋は「下に追加」なので、先頭だけは入れられなかった）
+  const near=LINES[0];
+  LINES.splice(0,0,newItemLine(near));
+  render(); saveDraft();
+  const inp=$('rows').querySelector('input.celled.name[data-i="0"]');
+  if(inp){ inp.focus(); inp.select&&inp.select(); }
+}
 function addEmptyRow(){ const last=LINES[LINES.length-1];
   const l={kind:'item',name:'',qty:1,unit:'',cost:0,margin:curProfile().defMargin,roundUnit:curProfile().defUnit,roundMode:curProfile().defMode,code:'',cand:[],verdict:'new',
     supplier:(last&&last.supplier)||curSupplier||'',batch:(last?last.batch:null),src:(last&&last.src)||''};
