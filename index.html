@@ -1335,12 +1335,21 @@ function newId(){ return 'd'+Date.now()+Math.random().toString(36).slice(2,5); }
 // 見積日：常に今日（令和YYMMDD）。例 2026/10/30 → 081030
 function todayReiwa(){ const d=new Date(); const y=('0'+(d.getFullYear()-2018)).slice(-2); const m=('0'+(d.getMonth()+1)).slice(-2); const dd=('0'+d.getDate()).slice(-2); return y+m+dd; }
 function setToday(){ const e=$('hDate'); if(e)e.value=todayReiwa(); }
+// 下書きの名前：PDF名などが決まっていればそれ、なければ 件名 → 得意先名 → 日付 の順
+function autoDraftName(){
+  if(curDraftName)return curDraftName;
+  const v=k=>{ const e=$(k); return e?String(e.value||'').trim():''; };
+  const n=v('hKenmei')||v('hTokuiName')||v('hTokui');
+  if(n)return n;
+  const d=new Date();
+  return (d.getMonth()+1)+'/'+d.getDate()+' の見積';
+}
 function saveDraft(){
   clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{
     if(!LINES.some(l=>l.kind==='item'||l.name)){ return; }  // 空は保存しない
     if(!curDraftId)curDraftId=newId();
-    const rec={id:curDraftId,name:curDraftName||'無題の見積',supplier:curSupplier,lines:LINES,header:headerVals(),t:Date.now()};
+    const rec={id:curDraftId,name:autoDraftName(),supplier:curSupplier,lines:LINES,header:headerVals(),t:Date.now()};
     const i=DRAFTS.findIndex(d=>d.id===curDraftId);
     if(i>=0)DRAFTS[i]=rec; else DRAFTS.push(rec);
     persistDrafts(); renderDraftList();
